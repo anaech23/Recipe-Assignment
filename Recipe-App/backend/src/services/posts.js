@@ -22,7 +22,7 @@ export async function createPost({
 
 async function listPosts(
   query = {},
-  { sortBy = 'createdAt', sortOrder = 'descending' } = {},
+  { sortBy = '_id', sortOrder = 'descending' } = {},
 ) {
   return await Recipe.find(query)
     .populate('author', 'username')
@@ -35,10 +35,6 @@ export async function listAllPosts(options) {
 
 export async function listPostsByAuthor(author, options) {
   return await listPosts({ author }, options)
-}
-
-export async function listPostsByTag(tags, options) {
-  return await listPosts({ tags }, options)
 }
 
 export async function getPostById(postId) {
