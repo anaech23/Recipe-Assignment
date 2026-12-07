@@ -55,3 +55,11 @@ export async function updatePost(
 export async function deletePost(postId) {
   return await Recipe.deleteOne({ _id: postId })
 }
+
+export async function incrementPostLikes(postId) {
+  return await Recipe.findByIdAndUpdate(
+    postId,
+    {$inc: { likes: 1 } },
+    {new: true}
+  )
+}

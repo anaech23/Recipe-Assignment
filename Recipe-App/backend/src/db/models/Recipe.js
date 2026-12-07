@@ -25,6 +25,10 @@ const recipeSchema = new mongoose.Schema({
   authorName: {
     type: String,
   },
+  likes: {
+    type: Number,
+    default: 0,
+  },
 })
 
 export const Recipe = mongoose.model('Recipe', recipeSchema)

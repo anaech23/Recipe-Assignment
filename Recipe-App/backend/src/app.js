@@ -4,13 +4,13 @@ import mongoose from 'mongoose'
 import cors from 'cors'
 import { postsRoutes } from './routes/posts.js'
 import authRoutes from './routes/auth.js'
+import { eventRoutes } from './routes/events.js'
 
 const app = express()
 
 app.use(cors())
 app.use(express.json())
-
-// Register recipe routes
+eventRoutes(app)
 postsRoutes(app)
 app.use('/api/v1/auth', authRoutes)
 

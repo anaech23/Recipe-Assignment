@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { likePost } from './api/posts.js'
 
 export function App() {
   const [recipes, setRecipes] = useState([])
@@ -6,6 +7,10 @@ export function App() {
   const [imageUrl, setImageUrl] = useState('')
   const [ingredients, setIngredients] = useState('')
   const [steps, setSteps] = useState('')
+
+  // Sorting states
+  const [sortBy, setSortBy] = useState('likes')
+  const [sortOrder, setSortOrder] = useState('descending')
 
   // Auth states
   const [token, setToken] = useState(localStorage.getItem('token') || '')
@@ -93,6 +98,34 @@ export function App() {
       alert('Failed to create recipe. Please try again.')
     }
   }
+
+  // Handle liking a recipe
+  const handleLike = async (recipeId) => {
+    try {
+      const updatedPost = await likePost(recipeId)
+      setRecipes((prevRecipes) =>
+        prevRecipes.map((item) => (item._id === recipeId ? updatedPost : item)),
+      )
+    } catch (err) {
+      console.error('Error liking recipe:', err)
+    }
+  }
+
+  const sortedRecipes = [...recipes].sort((a, b) => {
+    const direction = sortOrder === 'ascending' ? 1 : -1
+
+    if (sortBy === 'likes') {
+      return ((Number(a.likes) || 0) - (Number(b.likes) || 0)) * direction
+    }
+
+    return (
+      String(a.authorName ?? 'Anonymous').localeCompare(
+        String(b.authorName ?? 'Anonymous'),
+        undefined,
+        { sensitivity: 'base' },
+      ) * direction
+    )
+  })
 
   return (
     <div
@@ -311,9 +344,43 @@ export function App() {
           Recipe Feed
         </h2>
 
+        {/* Sorting Controls */}
+        <div
+          style={{
+            marginBottom: '15px',
+            padding: '10px 15px',
+            borderRadius: '8px',
+            background: '#dbd8d8',
+            width: '100%',
+            boxSizing: 'border-box',
+          }}
+        >
+          <label htmlFor='sortBy'>Sort By: </label>
+          <select
+            name='sortBy'
+            id='sortBy'
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+          >
+            <option value='authorName'>Author Name</option>
+            <option value='likes'>Likes</option>
+          </select>
+          {' / '}
+          <label htmlFor='sortOrder'>Sort Order: </label>
+          <select
+            name='sortOrder'
+            id='sortOrder'
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value)}
+          >
+            <option value='ascending'>ascending</option>
+            <option value='descending'>descending</option>
+          </select>
+        </div>
+
         {/* Recipe Feed List */}
         <div style={{ width: '100%' }}>
-          {recipes.map((recipe) => (
+          {sortedRecipes.map((recipe) => (
             <div
               key={recipe._id}
               style={{
@@ -355,6 +422,13 @@ export function App() {
                 {recipe.steps &&
                   recipe.steps.map((step, idx) => <li key={idx}>{step}</li>)}
               </ol>
+              <button
+                type='button'
+                onClick={() => handleLike(recipe._id)}
+                style={{ padding: '6px 12px', cursor: 'pointer' }}
+              >
+                Like ({recipe.likes ?? 0})
+              </button>
             </div>
           ))}
         </div>
