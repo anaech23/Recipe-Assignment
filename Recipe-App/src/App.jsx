@@ -1,131 +1,93 @@
 import React, { useState, useEffect } from 'react'
-import { likePost } from './api/posts.js'
+import { useAuth } from './hooks/useAuth.js'
+import { useRecipes } from './hooks/useRecipes.js'
+import { Auth } from './components/Auth.jsx'
+import { RecipeDetail } from './components/RecipeDetail.jsx'
+import { RecipeFeed } from './components/RecipeFeedList.jsx'
+import { RecipePopup } from './components/RecipePopup.jsx'
+import { SortControls } from './components/SortControls.jsx'
+import { RecipeForm } from './components/RecipeForm.jsx'
+
+const boxStyle = {
+  border: '2px solid #ffffff',
+  padding: '10px 20px',
+  borderRadius: '8px',
+  display: 'inline-block',
+  backgroundColor: 'rgba(255, 255, 255, 0.4)',
+  color: '#080808',
+  textAlign: 'center',
+}
 
 export function App() {
-  const [recipes, setRecipes] = useState([])
-  const [title, setTitle] = useState('')
-  const [imageUrl, setImageUrl] = useState('')
-  const [ingredients, setIngredients] = useState('')
-  const [steps, setSteps] = useState('')
-
-  // Sorting states
   const [sortBy, setSortBy] = useState('likes')
   const [sortOrder, setSortOrder] = useState('descending')
+  const [selectedRecipeId, setSelectedRecipeId] = useState(() => {
+    const match = window.location.pathname.match(/^\/recipes\/([^/]+)$/)
+    return match ? match[1] : null
+  })
 
-  // Auth states
-  const [token, setToken] = useState(localStorage.getItem('token') || '')
-  const [isLoginView, setIsLoginView] = useState(true)
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
+  const auth = useAuth()
+  const {
+    recipes,
+    title,
+    setTitle,
+    imageUrl,
+    setImageUrl,
+    ingredients,
+    setIngredients,
+    steps,
+    setSteps,
+    popupRecipe,
+    setPopupRecipe,
+    handleCreateRecipe,
+    handleLike,
+    fetchRecipeById,
+  } = useRecipes(auth.token)
 
-  // Fetch recipes on load
   useEffect(() => {
-    fetch('/api/v1/posts')
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error(`Failed to fetch recipes: ${res.status}`)
-        }
-        return res.json()
-      })
-      .then((data) => {
-        setRecipes(data)
-      })
-      .catch((err) => console.error('Error fetching recipes:', err))
+    const onPopState = () => {
+      const match = window.location.pathname.match(/^\/recipes\/([^/]+)$/)
+      setSelectedRecipeId(match ? match[1] : null)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  // Handle Login / Signup submission
-  const handleAuth = async (e) => {
-    e.preventDefault()
-    const endpoint = isLoginView ? '/api/v1/auth/login' : '/api/v1/auth/signup'
-    try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Authentication failed')
-
-      if (isLoginView) {
-        localStorage.setItem('token', data.token)
-        setToken(data.token)
-        alert('Logged in successfully!')
-      } else {
-        alert('Signup successful! Please log in.')
-        setIsLoginView(true)
-      }
-      setUsername('')
-      setPassword('')
-    } catch (err) {
-      alert(err.message)
+  useEffect(() => {
+    if (selectedRecipeId) {
+      fetchRecipeById(selectedRecipeId)
     }
+  }, [selectedRecipeId, fetchRecipeById])
+
+  const openRecipePage = (recipeId) => {
+    setPopupRecipe(null)
+    setSelectedRecipeId(recipeId)
+    window.history.pushState({}, '', `/recipes/${recipeId}`)
+    fetchRecipeById(recipeId)
   }
 
-  const handleLogout = () => {
-    localStorage.removeItem('token')
-    setToken('')
-  }
-
-  // Handle recipe submission
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    try {
-      const response = await fetch('/api/v1/posts', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          title,
-          imageUrl,
-          ingredients: ingredients.split(',').map((i) => i.trim()),
-          steps: steps.split('\n').map((s) => s.trim()),
-        }),
-      })
-
-      if (!response.ok) throw new Error('Failed to create recipe')
-
-      const newRecipe = await response.json()
-      setRecipes([newRecipe, ...recipes])
-
-      setTitle('')
-      setImageUrl('')
-      setIngredients('')
-      setSteps('')
-    } catch (err) {
-      console.error(err)
-      alert('Failed to create recipe. Please try again.')
-    }
-  }
-
-  // Handle liking a recipe
-  const handleLike = async (recipeId) => {
-    try {
-      const updatedPost = await likePost(recipeId)
-      setRecipes((prevRecipes) =>
-        prevRecipes.map((item) => (item._id === recipeId ? updatedPost : item)),
-      )
-    } catch (err) {
-      console.error('Error liking recipe:', err)
-    }
+  const goHome = () => {
+    setSelectedRecipeId(null)
+    window.history.pushState({}, '', '/')
   }
 
   const sortedRecipes = [...recipes].sort((a, b) => {
-    const direction = sortOrder === 'ascending' ? 1 : -1
-
+    const dir = sortOrder === 'ascending' ? 1 : -1
     if (sortBy === 'likes') {
-      return ((Number(a.likes) || 0) - (Number(b.likes) || 0)) * direction
+      return ((Number(a.likes) || 0) - (Number(b.likes) || 0)) * dir
     }
-
     return (
       String(a.authorName ?? 'Anonymous').localeCompare(
         String(b.authorName ?? 'Anonymous'),
         undefined,
         { sensitivity: 'base' },
-      ) * direction
+      ) * dir
     )
   })
+
+  const activeRecipe = selectedRecipeId
+    ? recipes.find((r) => String(r._id || r.id) === String(selectedRecipeId))
+    : null
 
   return (
     <div
@@ -153,90 +115,25 @@ export function App() {
         }}
       />
 
-      {/* Authentication Section */}
+      <RecipePopup popupRecipe={popupRecipe} onOpenRecipe={openRecipePage} />
+
       <div style={{ position: 'absolute', top: '20px', right: '20px' }}>
-        {!token ? (
-          <div
-            style={{
-              border: '2px solid #ffffff',
-              padding: '12px 24px',
-              borderRadius: '8px',
-              display: 'inline-block',
-              backgroundColor: 'rgba(255, 255, 255, 0.4)',
-              color: '#080808',
-              textAlign: 'center',
-              marginBottom: '30px',
+        {!auth.token ? (
+          <Auth
+            onLogin={(newToken) => {
+              if (newToken) auth.setToken(newToken)
             }}
-          >
-            <h3>{isLoginView ? 'Log In' : 'Sign Up'}</h3>
-            <form onSubmit={handleAuth}>
-              <div style={{ marginBottom: '10px' }}>
-                <label>Username:</label>
-                <br />
-                <input
-                  type='text'
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  required
-                  style={{
-                    width: '100%',
-                    padding: '6px',
-                    boxSizing: 'border-box',
-                    backgroundColor: '#ffffff',
-                    color: '#000000',
-                    border: '1px solid #ccc',
-                    borderRadius: '2px',
-                  }}
-                />
-              </div>
-              <div style={{ marginBottom: '10px' }}>
-                <label>Password:</label>
-                <br />
-                <input
-                  type='password'
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  style={{
-                    width: '100%',
-                    padding: '6px',
-                    boxSizing: 'border-box',
-                    backgroundColor: '#ffffff',
-                    color: '#000000',
-                    border: '1px solid #ccc',
-                    borderRadius: '2px',
-                  }}
-                />
-              </div>
-              <button
-                type='submit'
-                style={{ padding: '8px 16px', cursor: 'pointer' }}
-              >
-                {isLoginView ? 'Log In' : 'Sign Up'}
-              </button>
-            </form>
-            <p
-              style={{ marginTop: '10px', cursor: 'pointer', color: '#0427ec' }}
-              onClick={() => setIsLoginView(!isLoginView)}
-            >
-              {isLoginView
-                ? "Don't have an account? Sign up"
-                : 'Already have an account? Log in'}
-            </p>
-          </div>
+          />
         ) : (
-          <div style={{ marginBottom: '20px' }}>
-            <button
-              onClick={handleLogout}
-              style={{ padding: '6px 12px', cursor: 'pointer' }}
-            >
-              Log Out
-            </button>
-          </div>
+          <button
+            onClick={auth.handleLogout}
+            style={{ padding: '6px 12px', cursor: 'pointer' }}
+          >
+            Log Out
+          </button>
         )}
       </div>
 
-      {/* Central Content Wrapper (Centers Title, Form, and Feed) */}
       <div
         style={{
           maxWidth: '600px',
@@ -246,192 +143,48 @@ export function App() {
           alignItems: 'center',
         }}
       >
-        {/* Boxed Main Title */}
         <h1
-          style={{
-            border: '2px solid #ffffff',
-            padding: '12px 24px',
-            borderRadius: '8px',
-            display: 'inline-block',
-            backgroundColor: 'rgba(255, 255, 255, 0.4)',
-            color: '#080808',
-            textAlign: 'center',
-            marginBottom: '30px',
-          }}
+          onClick={goHome}
+          style={{ ...boxStyle, marginBottom: '30px', cursor: 'pointer' }}
         >
           Recipe Share!
         </h1>
 
-        {/* Recipe Creation Form */}
-        {token && (
-          <form
-            onSubmit={handleSubmit}
-            style={{
-              width: '100%',
-              marginBottom: '30px',
-              background: '#dbd8d8',
-              padding: '20px',
-              borderRadius: '8px',
-            }}
-          >
-            <h3>Add a New Recipe</h3>
-            <div style={{ marginBottom: '10px' }}>
-              <label>Recipe Title:</label>
-              <br />
-              <input
-                type='text'
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-                style={{ width: '100%', padding: '6px' }}
+        {selectedRecipeId ? (
+          <RecipeDetail
+            recipe={activeRecipe}
+            onBack={goHome}
+            onLike={handleLike}
+          />
+        ) : (
+          <>
+            {auth.token && (
+              <RecipeForm
+                title={title}
+                setTitle={setTitle}
+                imageUrl={imageUrl}
+                setImageUrl={setImageUrl}
+                ingredients={ingredients}
+                setIngredients={setIngredients}
+                steps={steps}
+                setSteps={setSteps}
+                onSubmit={handleCreateRecipe}
               />
-            </div>
-            <div style={{ marginBottom: '10px' }}>
-              <label>Image URL:</label>
-              <br />
-              <input
-                type='text'
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                required
-                style={{ width: '100%', padding: '6px' }}
-              />
-            </div>
-            <div style={{ marginBottom: '10px' }}>
-              <label>Ingredients (comma-separated):</label>
-              <br />
-              <textarea
-                value={ingredients}
-                onChange={(e) => setIngredients(e.target.value)}
-                placeholder='e.g. 2 eggs, butter, salt'
-                required
-                style={{ width: '100%', padding: '6px' }}
-              />
-            </div>
-            <div style={{ marginBottom: '10px' }}>
-              <label>Steps (one step per line):</label>
-              <br />
-              <textarea
-                value={steps}
-                onChange={(e) => setSteps(e.target.value)}
-                placeholder='1. Crack eggs&#10;2. Whisk well'
-                required
-                style={{ width: '100%', padding: '6px' }}
-              />
-            </div>
-            <button
-              type='submit'
-              style={{ padding: '8px 16px', cursor: 'pointer' }}
-            >
-              Add Recipe
-            </button>
-          </form>
+            )}
+            <h2 style={{ ...boxStyle, marginBottom: '20px' }}>Recipe Feed</h2>
+            <SortControls
+              sortBy={sortBy}
+              setSortBy={setSortBy}
+              sortOrder={sortOrder}
+              setSortOrder={setSortOrder}
+            />
+            <RecipeFeed
+              recipes={sortedRecipes}
+              onOpenRecipe={openRecipePage}
+              onLike={handleLike}
+            />
+          </>
         )}
-
-        {/* Boxed Recipe Feed Title */}
-        <h2
-          style={{
-            border: '2px solid #ffffff',
-            padding: '10px 20px',
-            borderRadius: '8px',
-            display: 'inline-block',
-            backgroundColor: 'rgba(255, 255, 255, 0.4)',
-            color: '#080808',
-            textAlign: 'center',
-            marginBottom: '20px',
-          }}
-        >
-          Recipe Feed
-        </h2>
-
-        {/* Sorting Controls */}
-        <div
-          style={{
-            marginBottom: '15px',
-            padding: '10px 15px',
-            borderRadius: '8px',
-            background: '#dbd8d8',
-            width: '100%',
-            boxSizing: 'border-box',
-          }}
-        >
-          <label htmlFor='sortBy'>Sort By: </label>
-          <select
-            name='sortBy'
-            id='sortBy'
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-          >
-            <option value='authorName'>Author Name</option>
-            <option value='likes'>Likes</option>
-          </select>
-          {' / '}
-          <label htmlFor='sortOrder'>Sort Order: </label>
-          <select
-            name='sortOrder'
-            id='sortOrder'
-            value={sortOrder}
-            onChange={(e) => setSortOrder(e.target.value)}
-          >
-            <option value='ascending'>ascending</option>
-            <option value='descending'>descending</option>
-          </select>
-        </div>
-
-        {/* Recipe Feed List */}
-        <div style={{ width: '100%' }}>
-          {sortedRecipes.map((recipe) => (
-            <div
-              key={recipe._id}
-              style={{
-                border: '1px solid #444',
-                padding: '15px',
-                marginBottom: '15px',
-                borderRadius: '8px',
-                background: '#dbd8d8',
-                width: '100%',
-              }}
-            >
-              <h3>{recipe.title}</h3>
-              {recipe.imageUrl && (
-                <img
-                  src={recipe.imageUrl}
-                  alt={recipe.title}
-                  style={{
-                    maxWidth: '200px',
-                    display: 'block',
-                    marginBottom: '10px',
-                  }}
-                />
-              )}
-              <p>
-                <strong>Author:</strong> {recipe.authorName || 'Anonymous'}
-              </p>
-              <p>
-                <strong>Ingredients:</strong>
-              </p>
-              <ul>
-                {recipe.ingredients.map((ing, idx) => (
-                  <li key={idx}>{ing}</li>
-                ))}
-              </ul>
-              <p>
-                <strong>Steps:</strong>
-              </p>
-              <ol>
-                {recipe.steps &&
-                  recipe.steps.map((step, idx) => <li key={idx}>{step}</li>)}
-              </ol>
-              <button
-                type='button'
-                onClick={() => handleLike(recipe._id)}
-                style={{ padding: '6px 12px', cursor: 'pointer' }}
-              >
-                Like ({recipe.likes ?? 0})
-              </button>
-            </div>
-          ))}
-        </div>
       </div>
     </div>
   )

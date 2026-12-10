@@ -6,11 +6,20 @@ export function Auth({ onLogin }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
 
+  const inputStyle = {
+    width: '100%',
+    padding: '8px',
+    backgroundColor: '#ffffff',
+    color: '#000000',
+    border: '1px solid #666666',
+    borderRadius: '4px',
+    boxSizing: 'border-box',
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
 
-    // Point directly to the backend container port 3001
     const endpoint = isSignup ? '/api/v1/auth/signup' : '/api/v1/auth/login'
 
     try {
@@ -26,7 +35,10 @@ export function Auth({ onLogin }) {
         alert('Signup successful! Please log in.')
         setIsSignup(false)
       } else {
-        onLogin(data.user)
+        if (data.token) {
+          localStorage.setItem('token', data.token)
+        }
+        onLogin(data.token || data.user)
       }
     } catch (err) {
       setError(err.message)
@@ -54,7 +66,7 @@ export function Auth({ onLogin }) {
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             required
-            style={{ width: '100%', padding: '8px' }}
+            style={inputStyle}
           />
         </div>
         <div style={{ marginBottom: '10px' }}>
@@ -65,7 +77,7 @@ export function Auth({ onLogin }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            style={{ width: '100%', padding: '8px' }}
+            style={inputStyle}
           />
         </div>
         <button
@@ -85,6 +97,7 @@ export function Auth({ onLogin }) {
       <p style={{ marginTop: '15px', textAlign: 'center' }}>
         {isSignup ? 'Already have an account?' : "Don't have an account?"}{' '}
         <button
+          type='button'
           onClick={() => setIsSignup(!isSignup)}
           style={{
             background: 'none',

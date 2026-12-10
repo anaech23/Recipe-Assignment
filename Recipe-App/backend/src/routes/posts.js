@@ -73,6 +73,14 @@ export function postsRoutes(app) {
         authorName: decoded.username,
       })
 
+      const io = req.app.get('io')
+      if (io) {
+        io.emit('recipe:created', {
+          id: post._id || post.id,
+          title: post.title,
+        })
+      }
+
       return res.status(201).json(post)
     } catch (err) {
       console.error('RECIPE CREATION ERROR:', err)
